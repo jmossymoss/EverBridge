@@ -14,7 +14,7 @@ from . import hops_patch
 bl_info = {
     "name": "EverBridge",
     "author": "Jordan Moss",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (4, 5, 0),
     "location": "Preferences > Add-ons",
     "description": "Lets Hard Ops Ever Scroll treat Normal Magic geometry-nodes boolean modifiers "

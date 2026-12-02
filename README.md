@@ -12,9 +12,9 @@ EverBridge does **not** modify Hard Ops or Normal Magic on disk. It only install
 
 ## Requirements
 
-- Blender 4.5+ (including 5.x)
+- Blender 4.5+ (including 5.2, where node modifier inputs moved off ID properties)
 - [Hard Ops](https://masterxeon1001.gumroad.com/)
-- [Normal Magic](https://spaghetmenot.github.io/normalmagic/latest/) (stock build without a duplicate Ever Scroll shim, or disable the duplicate)
+- [Normal Magic](https://spaghetmenot.github.io/normalmagic/latest/) 2.1+ (stock build without a duplicate Ever Scroll shim, or disable the duplicate); older node groups still resolve via a fallback
 
 ## Install
 

@@ -117,38 +117,75 @@ def _hops_root_package(hops_modifier_module) -> str:
     return ".".join(parts[:-2])
 
 
-def _nm_operation_idx_to_id(idx):
-    return {0: "INTERSECT", 1: "UNION", 2: "DIFFERENCE", 4: "SLICE"}.get(
-        int(idx) if idx is not None else 2, "DIFFERENCE"
-    )
+_NM_OPERATIONS = ("INTERSECT", "UNION", "DIFFERENCE", "SLICE")
+# Node groups from before the Operation input was a named menu stored these ints
+_NM_LEGACY_OPERATION_IDX = {"INTERSECT": 0, "UNION": 1, "DIFFERENCE": 2, "SLICE": 4}
 
 
-def _nm_operation_id_to_idx(ident: str) -> int:
-    return {"INTERSECT": 0, "UNION": 1, "DIFFERENCE": 2, "SLICE": 4}.get(str(ident), 2)
+def _nm_operation_input(mod):
+    """Identifier of the modifier's "Operation" input, None if it has none."""
+    return nm_sockets.socket_name_from_display_name(mod, "Operation")
+
+
+def _nm_operation_menu_ids(mod):
+    """Hard Ops operation ids offered by the modifier's Operation menu (empty if not a menu)."""
+    ident = _nm_operation_input(mod)
+    if ident is None:
+        return []
+    names = {(name or "").upper() for name, _ in nm_sockets.menu_items(mod, ident)}
+    return [op for op in _NM_OPERATIONS if op in names]
+
+
+def _nm_operation_is_legacy_int(mod) -> bool:
+    """Operation input exists but isn't a menu: old node groups that stored an int."""
+    ident = _nm_operation_input(mod)
+    return ident is not None and not nm_sockets.menu_items(mod, ident)
 
 
 def _nm_boolean_operation_opts(mod):
-    opts = ["INTERSECT", "UNION", "DIFFERENCE"]
-    if targets.nm_boolean_nodes_base_name(mod) == "Boolean Pro":
-        opts = opts + ["SLICE"]
-    return opts
+    opts = _nm_operation_menu_ids(mod)
+    if opts:
+        return opts
+    if _nm_operation_is_legacy_int(mod):
+        opts = ["INTERSECT", "UNION", "DIFFERENCE"]
+        if targets.nm_boolean_nodes_base_name(mod) == "Boolean Pro":
+            opts = opts + ["SLICE"]
+        return opts
+    # No boolean operation to pick (e.g. Boolean Extrude's Operation menu is Emboss Surface / Panel)
+    return ["DIFFERENCE"]
+
+
+def _nm_get_operation(mod) -> str:
+    ident = _nm_operation_input(mod)
+    if ident is None:
+        return "DIFFERENCE"
+    name = nm_sockets.get_menu_item_by_identifier(mod, ident)
+    if name is not None:
+        return name.upper()
+    stored = nm_sockets.get_socket_by_identifier(mod, ident)
+    for op, idx in _NM_LEGACY_OPERATION_IDX.items():
+        if stored == idx:
+            return op
+    return "DIFFERENCE"
+
+
+def _nm_set_operation(mod, opt: str) -> bool:
+    opt = str(opt)
+    ident = _nm_operation_input(mod)
+    if ident is None:
+        return False
+    if opt in _nm_operation_menu_ids(mod):
+        return nm_sockets.set_menu_item_by_identifier(mod, ident, opt)
+    if _nm_operation_is_legacy_int(mod) and opt in _NM_LEGACY_OPERATION_IDX:
+        return nm_sockets.set_socket_by_identifier(
+            mod, ident, _NM_LEGACY_OPERATION_IDX[opt]
+        )
+    # Never write a boolean operation into an unrelated menu
+    return False
 
 
 def _nm_nodes_needs_operation_popup(mod, propname: str) -> bool:
-    if propname != "operation":
-        return False
-    if targets.is_nm_boolean_nodes_modifier(mod):
-        return True
-    if mod.type != "NODES" or not getattr(mod, "node_group", None):
-        return False
-    name = mod.node_group.name
-    if not name:
-        return False
-    bases = ("Boolean Pro", "Boolean Extrude", "Boolean Trim", "Cut Groove")
-    for b in bases:
-        if name == b or name.startswith(b + "."):
-            return True
-    return False
+    return propname == "operation" and targets.is_nm_boolean_nodes_modifier(mod)
 
 
 def _wrapped_popup_enum_ids(mod, propname):
@@ -160,12 +197,10 @@ def _wrapped_popup_enum_ids(mod, propname):
 def _wrapped_get_boolean_operation(mod):
     if _nm_nodes_needs_operation_popup(mod, "operation"):
         try:
-            idx = nm_sockets.get_socket_by_name(mod, "Operation")
+            ident = _nm_get_operation(mod)
         except Exception:
-            idx = 2
-        ident = _nm_operation_idx_to_id(idx)
-        opts = _nm_boolean_operation_opts(mod)
-        if ident not in opts:
+            ident = "DIFFERENCE"
+        if ident not in _nm_boolean_operation_opts(mod):
             ident = "DIFFERENCE"
         return ident
     return _orig_get_boolean_operation(mod)
@@ -173,9 +208,8 @@ def _wrapped_get_boolean_operation(mod):
 
 def _wrapped_set_boolean_operation(opt, mod):
     if _nm_nodes_needs_operation_popup(mod, "operation"):
-        idx = _nm_operation_id_to_idx(opt)
         try:
-            nm_sockets.set_socket_by_name(mod, "Operation", idx)
+            _nm_set_operation(mod, opt)
         except Exception:
             pass
         mod.id_data.update_tag()
